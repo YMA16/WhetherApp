@@ -270,7 +270,7 @@ private fun HomeScreen(
                     Text("Whether", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Text("מזג האוויר, קצת יותר ברור", fontSize = 13.sp, color = Muted)
                 }
-                Surface(CircleShape, color = Color(0xFF252947), modifier = Modifier.size(44.dp).clickable(onClick = onRefresh)) {
+                Surface(shape = CircleShape, color = Color(0xFF252947), modifier = Modifier.size(44.dp).clickable(onClick = onRefresh)) {
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Refresh, "רענון", tint = SoftBlue) }
                 }
             }
