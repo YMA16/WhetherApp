@@ -198,8 +198,8 @@ internal object WeatherRepository {
             LiorPost(id = postId, text = messageText, date = timestamp)
         }.distinctBy { it.id }
             .sortedWith(
-                compareByDescending<LiorPost> { it.date }
-                    .thenByDescending { it.id.substringAfterLast('/').toLongOrNull() ?: 0L }
+                compareByDescending<LiorPost> { it.id.substringAfterLast('/').toLongOrNull() ?: 0L }
+                    .thenByDescending { it.date }
             )
             .take(30)
     }
