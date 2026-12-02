@@ -1258,26 +1258,27 @@ private fun formatLiorMessage(raw: String): String {
     val normalized = raw
         .replace('\u00A0', ' ')
         .replace(Regex("[ \\t]+"), " ")
-        .replace(Regex(" *\\n *"), "\\n")
-        .replace(Regex("\\n{3,}"), "\\n\\n")
+        .replace(Regex(" *\\n *"), "\n")
+        .replace(Regex("\\n{3,}"), "\n\n")
         .trim()
     if (normalized.isBlank()) return normalized
 
-    return normalized.split("\\n").joinToString("\\n") { rawLine ->
+    return normalized.split("\n").joinToString("\n") { rawLine ->
         val line = rawLine.trim()
         if (line.isBlank()) {
             ""
         } else {
             val isBullet = line.startsWith("•") || line.startsWith("-") ||
                 line.startsWith("▪") || line.startsWith("◦")
-            val clean = line.replace(Regex("\\s+([,;:!?])"), "$1")
+            val clean = line
+                .replace(Regex("\\s+([,;:!?])"), "$1")
                 .replace(Regex("([,;:!?])(?=\\S)"), "$1 ")
             if (isBullet || clean.endsWith(":") || clean.endsWith(".") ||
                 clean.endsWith("!") || clean.endsWith("?") || clean.endsWith("…") ||
                 clean.endsWith("־") || clean.length < 8
             ) clean else "$clean."
         }
-    }.replace(Regex("\\n{3,}"), "\\n\\n")
+    }.replace(Regex("\\n{3,}"), "\n\n")
 }
 
 @Composable
