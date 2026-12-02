@@ -6,7 +6,9 @@
 
     <application
         android:allowBackup="true"
-        android:label="Whether – מזג האוויר"
+        android:label="YmWeather"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
