@@ -94,15 +94,20 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             )
             views.setViewVisibility(R.id.weatherWidgetUpdated, if (showUpdated) View.VISIBLE else View.GONE)
 
-            val backgroundColor = when (widgetTheme) {
+            val appTheme = preferences.getString("theme_id", "night") ?: "night"
+            val effectiveTheme = if (widgetTheme == "auto") appTheme else widgetTheme
+            val backgroundColor = when (effectiveTheme) {
                 "black" -> 0xFF090909.toInt()
                 "ocean" -> 0xFF10283A.toInt()
                 "light" -> 0xFFE8EDF7.toInt()
+                "forest" -> 0xFF12271D.toInt()
+                "sunset" -> 0xFF302033.toInt()
+                "lavender" -> 0xFF26203E.toInt()
+                "graphite" -> 0xFF222629.toInt()
                 else -> 0xFF222044.toInt()
             }
-            val primaryText = if (widgetTheme == "light") 0xFF20243A.toInt() else 0xFFFFFFFF.toInt()
-            val secondaryText = if (widgetTheme == "light") 0xFF4F5870.toInt() else 0xFFC6C8E4.toInt()
-            val accentText = if (widgetTheme == "light") 0xFF4F64A5.toInt() else 0xFF9EDBFF.toInt()
+            val primaryText = if (effectiveTheme == "light") 0xFF20243A.toInt() else 0xFFFFFFFF.toInt()
+            val secondaryText = if (effectiveTheme == "light") 0xFF4F5870.toInt() else 0xFFC6C8E4.toInt()
 
             views.setInt(R.id.weatherWidgetRoot, "setBackgroundColor", backgroundColor)
             views.setTextColor(R.id.weatherWidgetCity, primaryText)
