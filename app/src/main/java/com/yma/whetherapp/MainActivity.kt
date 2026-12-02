@@ -699,7 +699,7 @@ private fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.ymweather_icon),
+                    painter = painterResource(id = R.drawable.ymweather_logo),
                     contentDescription = "לוגו YmWeather",
                     modifier = Modifier
                         .size(56.dp)
