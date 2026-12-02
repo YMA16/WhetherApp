@@ -21,9 +21,10 @@ class WeatherUpdateWorker(appContext: Context, workerParams: WorkerParameters) :
         val latitude = preferences.getString("latitude", null)?.toDoubleOrNull() ?: return Result.success()
         val longitude = preferences.getString("longitude", null)?.toDoubleOrNull() ?: return Result.success()
         val city = preferences.getString("city", "המיקום שלי")
+        val twcApiKey = preferences.getString("twc_api_key", null)
 
         return try {
-            val snapshot = WeatherRepository.loadWidgetWeather(latitude, longitude, city)
+            val snapshot = WeatherRepository.loadWidgetWeather(latitude, longitude, city, twcApiKey)
             preferences.edit()
                 .putString("widget_city", snapshot.city)
                 .putInt("widget_temperature", snapshot.temperature)
@@ -38,7 +39,7 @@ class WeatherUpdateWorker(appContext: Context, workerParams: WorkerParameters) :
 
             val posts = runCatching { WeatherRepository.fetchLiorPosts() }.getOrDefault(emptyList())
             checkForNewLiorPost(context, preferences, posts)
-            val days = WeatherRepository.fetchBestDays(latitude, longitude)
+            val days = WeatherRepository.fetchBestDays(latitude, longitude, twcApiKey)
 
             val today = LocalDate.now().toString()
             val lastDaily = preferences.getString("last_daily_notification", null)
