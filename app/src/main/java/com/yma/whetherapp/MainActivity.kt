@@ -78,8 +78,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -265,7 +263,6 @@ private fun WhetherApp() {
     var themeId by remember { mutableStateOf(preferences.getString("theme_id", "night") ?: "night") }
     var temperatureUnit by remember { mutableStateOf(preferences.getString("temperature_unit", "C") ?: "C") }
     var updateHours by remember { mutableStateOf(preferences.getInt("update_hours", 1).coerceIn(1, 6)) }
-    var twcApiKey by remember { mutableStateOf(preferences.getString("twc_api_key", "") ?: "") }
     var weather by remember { mutableStateOf<WeatherBundle?>(null) }
     var loading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -312,8 +309,7 @@ private fun WhetherApp() {
                 WeatherRepository.load(
                     location.latitude,
                     location.longitude,
-                    location.name.takeUnless { it == "המיקום הנוכחי" || it == "מיקום נוכחי" },
-                    twcApiKey
+                    location.name.takeUnless { it == "המיקום הנוכחי" || it == "מיקום נוכחי" }
                 )
             }.onSuccess { loaded ->
                 weather = loaded
@@ -598,13 +594,6 @@ private fun WhetherApp() {
                                 },
                                 activeLocation = activeLocation,
                                 savedLocations = locations,
-                                twcApiKey = twcApiKey,
-                                onTwcApiKeySave = { newKey ->
-                                    twcApiKey = newKey
-                                    preferences.edit().putString("twc_api_key", newKey).apply()
-                                    val target = activeLocation
-                                    if (target != null) loadWeather(target)
-                                },
                                 onOpenLocations = { locationDialogOpen = true },
                                 onRefresh = {
                                     val target = activeLocation
@@ -1069,10 +1058,7 @@ private fun ModelComparison(models: List<ModelForecast>, day: DailyWeather?, uni
                     }
                 }
                 Text(
-                    if (primary.id == "the_weather_company")
-                        "הנתונים מגיעים מ־The Weather Company דרך ה־API הרשמי."
-                    else
-                        "כרגע פועל מקור הגיבוי Open-Meteo Best Match. כדי להפעיל את The Weather Company, יש להזין מפתח API בהגדרות.",
+                    "התחזית מבוססת על Open-Meteo Best Match כמקור התחזית היחיד באפליקציה.",
                     color = c.muted,
                     fontSize = 10.sp,
                     lineHeight = 15.sp
@@ -1287,13 +1273,10 @@ private fun SettingsScreen(
     onUpdateHoursChanged: (Int) -> Unit,
     activeLocation: SavedLocation?,
     savedLocations: List<SavedLocation>,
-    twcApiKey: String,
-    onTwcApiKeySave: (String) -> Unit,
     onOpenLocations: () -> Unit,
     onRefresh: () -> Unit
 ) {
     val c = LocalWeatherPalette.current
-    var apiKeyDraft by remember(twcApiKey) { mutableStateOf(twcApiKey) }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(18.dp),
@@ -1302,36 +1285,6 @@ private fun SettingsScreen(
         item {
             Text("הגדרות", color = c.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
             Text("התאם את Whether לאיך שנוח לך", color = c.muted, fontSize = 12.sp)
-        }
-        item {
-            SettingsCard(title = "מקור התחזית הראשי", subtitle = "The Weather Company · חיבור רשמי") {
-                Text(
-                    "כדי להשתמש בנתוני The Weather Company יש להזין כאן API key שקיבלת מהם. לאחר שמירה, האפליקציה תשתמש בנתוני המצב הנוכחי, בתחזית היומית ובתחזית השעתית שלהם. אם אין מפתח פעיל או שההרשאה לא כוללת את המוצר, האפליקציה תחזור אוטומטית ל־Open-Meteo Best Match.",
-                    color = c.muted,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp
-                )
-                OutlinedTextField(
-                    value = apiKeyDraft,
-                    onValueChange = { apiKeyDraft = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("The Weather Company API key") },
-                    placeholder = { Text("הדבק כאן את המפתח האישי") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                )
-                Button(
-                    onClick = { onTwcApiKeySave(apiKeyDraft.trim()) },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("שמור מפתח ועדכן תחזית") }
-                Text(
-                    "המפתח נשמר באחסון הפרטי של האפליקציה במכשיר ולא נשלח למאגר GitHub. בלי מפתח תקף, המקור הפעיל יהיה Open-Meteo.",
-                    color = c.muted,
-                    fontSize = 10.sp,
-                    lineHeight = 15.sp
-                )
-            }
         }
         item {
             SettingsCard(title = "ערכות נושא", subtitle = "בחר את המראה של האפליקציה") {
@@ -1450,7 +1403,7 @@ private fun SettingsScreen(
         }
         item {
             Text(
-                "Whether · מקור התחזית: ${if (twcApiKey.isNotBlank()) "The Weather Company (אם המפתח וההרשאה תקפים)" else "Open-Meteo Best Match"} · עדכוני ליאור מוצגים כאן בלבד.",
+                "Whether · מקור התחזית היחיד: Open-Meteo Best Match · עדכוני ליאור מוצגים כאן בלבד.",
                 color = c.muted,
                 textAlign = TextAlign.Center,
                 fontSize = 10.sp,
