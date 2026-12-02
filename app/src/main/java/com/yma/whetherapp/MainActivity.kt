@@ -19,6 +19,7 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
@@ -691,9 +693,22 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("YmWeather", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = c.text)
-                Text("מזג האוויר, קצת יותר ברור", fontSize = 13.sp, color = c.muted)
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ymweather_icon),
+                    contentDescription = "לוגו YmWeather",
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("YmWeather", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text("מזג האוויר, קצת יותר ברור", fontSize = 12.sp, color = c.muted)
+                }
             }
             Surface(
                 shape = CircleShape,
