@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -683,75 +684,69 @@ private fun HomeScreen(
     onOpenLior: () -> Unit
 ) {
     val c = LocalWeatherPalette.current
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 24.dp),
+    Column(
+        modifier = modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("YmWeather", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = c.text)
-                    Text("מזג האוויר, קצת יותר ברור", fontSize = 13.sp, color = c.muted)
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = c.panelSoft,
-                    modifier = Modifier.size(44.dp).clickable(onClick = onRefresh)
-                ) {
-                    Box(contentAlignment = Alignment.Center) { Text("↻", fontSize = 26.sp, color = c.secondary) }
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("YmWeather", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = c.text)
+                Text("מזג האוויר, קצת יותר ברור", fontSize = 13.sp, color = c.muted)
+            }
+            Surface(
+                shape = CircleShape,
+                color = c.panelSoft,
+                modifier = Modifier.size(44.dp).clickable(onClick = onRefresh)
+            ) {
+                Box(contentAlignment = Alignment.Center) { Text("↻", fontSize = 26.sp, color = c.secondary) }
             }
         }
-        item {
-            if (weather != null) {
-                WeatherHero(
-                    weather = weather,
-                    unit = unit,
-                    onOpenLocations = onOpenLocations
-                )
-            } else {
-                Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = c.panel)) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (loading) CircularProgressIndicator(color = c.accent)
-                        else Text("📍", fontSize = 36.sp)
-                        Text(if (loading) "טוען את התחזית שלך…" else locationMessage, color = c.text, textAlign = TextAlign.Center)
-                        if (!loading) Button(onClick = onRefresh) { Text("השתמש במיקום שלי") }
-                        errorMessage?.let {
-                            Text(it, color = Color(0xFFE57373), textAlign = TextAlign.Center, fontSize = 12.sp)
-                        }
+
+        if (weather != null) {
+            WeatherHero(weather = weather, unit = unit, onOpenLocations = onOpenLocations)
+            SectionHeading("תחזית שעתית", "מבט על השעות הקרובות")
+            HourlyStrip(weather.hours, unit)
+            SectionHeading("הימים הקרובים", "לחץ על יום כדי להעמיק בתחזית")
+            ForecastStrip(weather.days.take(7), unit, onDayClick)
+            ModelComparison(weather.models, weather.days.firstOrNull(), unit)
+            LiorPreview(weather.liorPosts.firstOrNull(), onOpenLior)
+            Text(
+                "עודכן ב־${weather.updatedAt} · ${if (notificationsEnabled) "התראות פעילות" else "התראות כבויות"}",
+                color = c.muted,
+                fontSize = 10.sp,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
+        } else {
+            Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = c.panel)) {
+                Column(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (loading) CircularProgressIndicator(color = c.accent)
+                    else Text("📍", fontSize = 36.sp)
+                    Text(if (loading) "טוען את התחזית שלך…" else locationMessage, color = c.text, textAlign = TextAlign.Center)
+                    if (!loading) Button(onClick = onRefresh) { Text("השתמש במיקום שלי") }
+                    errorMessage?.let {
+                        Text(it, color = Color(0xFFE57373), textAlign = TextAlign.Center, fontSize = 12.sp)
                     }
                 }
             }
-        }
-        if (weather != null) {
-            item {
-                SectionHeading("תחזית שעתית", "מבט על השעות הקרובות")
-            }
-            item { HourlyStrip(weather.hours, unit) }
-            item { SectionHeading("הימים הקרובים", "לחץ על יום כדי להעמיק בתחזית") }
-            item { ForecastStrip(weather.days.take(7), unit, onDayClick) }
-            item { ModelComparison(weather.models, weather.days.firstOrNull(), unit) }
-            item { LiorPreview(weather.liorPosts.firstOrNull(), onOpenLior) }
-            item {
-                Text(
-                    "עודכן ב־${weather.updatedAt} · ${if (notificationsEnabled) "התראות פעילות" else "התראות כבויות"}",
-                    color = c.muted,
-                    fontSize = 10.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
-                )
-            }
-        } else if (errorMessage != null) {
-            item { Text(errorMessage, color = Color(0xFFE57373), fontSize = 12.sp) }
+            if (errorMessage != null) Text(errorMessage, color = Color(0xFFE57373), fontSize = 12.sp)
         }
     }
 }
 
+private fun weekdayName(dateString: String): String = runCatching {
+    LocalDate.parse(dateString).format(DateTimeFormatter.ofPattern("EEEE", Locale("he", "IL")))
+}.getOrDefault(dateString)
+
+private fun shortDate(dateString: String): String = runCatching {
+    LocalDate.parse(dateString).format(DateTimeFormatter.ofPattern("d/M", Locale("he", "IL")))
+}.getOrDefault("")
 @Composable
 private fun WeatherHero(
     weather: WeatherBundle,
@@ -1011,22 +1006,33 @@ private fun ForecastStrip(days: List<DailyWeather>, unit: String, onDayClick: (S
     val c = LocalWeatherPalette.current
     Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = c.panel)) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 14.dp, horizontal = 9.dp),
+            Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(vertical = 14.dp, horizontal = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             days.forEach { day ->
                 Column(
-                    Modifier.width(67.dp).clip(RoundedCornerShape(17.dp))
+                    Modifier.width(82.dp)
+                        .clip(RoundedCornerShape(17.dp))
                         .clickable { onDayClick(day.date) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 8.dp, horizontal = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(WeatherRepository.formatDate(day.date).take(7), color = c.muted, fontSize = 10.sp, maxLines = 1)
+                    Text(
+                        weekdayName(day.date),
+                        color = c.muted,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(shortDate(day.date), color = c.muted.copy(alpha = 0.8f), fontSize = 9.sp)
                     Text(weatherEmoji(day.code), fontSize = 25.sp)
                     Text(formatTemperature(day.max, unit), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(formatTemperature(day.min, unit), color = c.muted, fontSize = 12.sp)
                     if (day.rainChance > 0) Text("💧${day.rainChance}%", color = c.secondary, fontSize = 10.sp)
+                    else Spacer(Modifier.height(12.dp))
                 }
             }
         }
@@ -1088,7 +1094,7 @@ private fun LiorPreview(post: LiorPost?, onClick: () -> Unit) {
             }
             Text("ההודעה החדשה ביותר מופיעה ראשונה", color = c.secondary, fontSize = 11.sp)
             if (post != null) {
-                Text(post.text, color = c.text, fontSize = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
+                Text(formatLiorMessage(post.text), color = c.text, fontSize = 13.sp, maxLines = 5, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
                 Text(post.date.replace("T", " ").take(16), color = c.muted, fontSize = 10.sp)
             } else {
                 Text("אין כרגע עדכון זמין.", color = c.muted, fontSize = 12.sp)
@@ -1140,7 +1146,8 @@ private fun ForecastDayCard(day: DailyWeather, unit: String, onClick: () -> Unit
     ) {
         Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(WeatherRepository.formatDate(day.date), color = c.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(weekdayName(day.date), color = c.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(shortDate(day.date), color = c.muted.copy(alpha = 0.85f), fontSize = 10.sp)
                 Text(weatherDescription(day.code), color = c.muted, fontSize = 11.sp)
                 Text(
                     "גשם ${day.rainMm.roundToInt()} מ״מ · ${day.rainChance}% · ${day.rainHours.roundToInt()} שעות משקעים",
@@ -1247,6 +1254,32 @@ private fun LiorScreen(modifier: Modifier, posts: List<LiorPost>, loading: Boole
     }
 }
 
+private fun formatLiorMessage(raw: String): String {
+    val normalized = raw
+        .replace('\u00A0', ' ')
+        .replace(Regex("[ \\t]+"), " ")
+        .replace(Regex(" *\\n *"), "\\n")
+        .replace(Regex("\\n{3,}"), "\\n\\n")
+        .trim()
+    if (normalized.isBlank()) return normalized
+
+    return normalized.split("\\n").joinToString("\\n") { rawLine ->
+        val line = rawLine.trim()
+        if (line.isBlank()) {
+            ""
+        } else {
+            val isBullet = line.startsWith("•") || line.startsWith("-") ||
+                line.startsWith("▪") || line.startsWith("◦")
+            val clean = line.replace(Regex("\\s+([,;:!?])"), "$1")
+                .replace(Regex("([,;:!?])(?=\\S)"), "$1 ")
+            if (isBullet || clean.endsWith(":") || clean.endsWith(".") ||
+                clean.endsWith("!") || clean.endsWith("?") || clean.endsWith("…") ||
+                clean.endsWith("־") || clean.length < 8
+            ) clean else "$clean."
+        }
+    }.replace(Regex("\\n{3,}"), "\\n\\n")
+}
+
 @Composable
 private fun LiorPostCard(post: LiorPost) {
     val c = LocalWeatherPalette.current
@@ -1260,7 +1293,7 @@ private fun LiorPostCard(post: LiorPost) {
                 Spacer(Modifier.weight(1f))
                 Text(post.date.replace("T", " ").take(16), color = c.muted, fontSize = 10.sp)
             }
-            Text(post.text, color = c.text, fontSize = 12.sp, lineHeight = 19.sp)
+            Text(formatLiorMessage(post.text), color = c.text, fontSize = 13.sp, lineHeight = 22.sp)
         }
     }
 }
