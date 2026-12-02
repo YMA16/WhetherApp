@@ -548,7 +548,8 @@ private fun WhetherApp() {
                                     if (target != null) loadWeather(target) else requestCurrentLocation()
                                 },
                                 onOpenLocations = { locationDialogOpen = true },
-                                onDayClick = { selectedDayDate = it }
+                                onDayClick = { selectedDayDate = it },
+                                onOpenLior = { selectedTab = 2 }
                             )
                             1 -> ForecastScreen(
                                 modifier = Modifier.padding(padding),
@@ -678,7 +679,8 @@ private fun HomeScreen(
     unit: String,
     onRefresh: () -> Unit,
     onOpenLocations: () -> Unit,
-    onDayClick: (String) -> Unit
+    onDayClick: (String) -> Unit,
+    onOpenLior: () -> Unit
 ) {
     val c = LocalWeatherPalette.current
     LazyColumn(
@@ -689,7 +691,7 @@ private fun HomeScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Whether", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text("YmWeather", fontSize = 29.sp, fontWeight = FontWeight.Bold, color = c.text)
                     Text("מזג האוויר, קצת יותר ברור", fontSize = 13.sp, color = c.muted)
                 }
                 Surface(
@@ -734,7 +736,7 @@ private fun HomeScreen(
             item { SectionHeading("הימים הקרובים", "לחץ על יום כדי להעמיק בתחזית") }
             item { ForecastStrip(weather.days.take(7), unit, onDayClick) }
             item { ModelComparison(weather.models, weather.days.firstOrNull(), unit) }
-            item { LiorPreview(weather.liorPosts.firstOrNull()) }
+            item { LiorPreview(weather.liorPosts.firstOrNull(), onOpenLior) }
             item {
                 Text(
                     "עודכן ב־${weather.updatedAt} · ${if (notificationsEnabled) "התראות פעילות" else "התראות כבויות"}",
@@ -1072,10 +1074,10 @@ private fun ModelComparison(models: List<ModelForecast>, day: DailyWeather?, uni
 }
 
 @Composable
-private fun LiorPreview(post: LiorPost?) {
+private fun LiorPreview(post: LiorPost?, onClick: () -> Unit) {
     val c = LocalWeatherPalette.current
     Card(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = c.panelSoft)
     ) {
