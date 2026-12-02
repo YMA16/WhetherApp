@@ -255,7 +255,10 @@ class MainActivity : ComponentActivity() {
 private fun WhetherApp() {
     val context = LocalContext.current
     val preferences = remember {
-        context.getSharedPreferences("whether_preferences", Context.MODE_PRIVATE)
+        context.getSharedPreferences("whether_preferences", Context.MODE_PRIVATE).also { prefs ->
+            // Remove the obsolete provider key from installations upgraded from older builds.
+            prefs.edit().remove("twc_api_key").apply()
+        }
     }
     val scope = rememberCoroutineScope()
     val fusedLocation = remember { LocationServices.getFusedLocationProviderClient(context) }
