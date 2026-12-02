@@ -2,9 +2,7 @@ package com.yma.whetherapp
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONTokener
 import org.jsoup.Jsoup
 import java.net.HttpURLConnection
 import java.net.URL
@@ -88,19 +86,14 @@ internal data class WidgetWeather(
 internal object WeatherRepository {
     private const val OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
     private const val GEOCODING = "https://geocoding-api.open-meteo.com/v1/search"
-    private const val TWC_BASE = "https://api.weather.com"
     private const val LIOR_CHANNEL = "https://t.me/s/liorsudry"
 
     suspend fun load(
         latitude: Double,
         longitude: Double,
-        cachedCity: String?,
-        twcApiKey: String? = null
+        cachedCity: String?
     ): WeatherBundle = withContext(Dispatchers.IO) {
-        val twc = twcApiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
-            runCatching { fetchTheWeatherCompany(latitude, longitude, key) }.getOrNull()
-        }
-        val primary = twc ?: fetchOpenMeteo(latitude, longitude)
+        val primary = fetchOpenMeteo(latitude, longitude)
         val posts = runCatching { fetchLiorPosts() }.getOrDefault(emptyList())
         val city = cachedCity?.takeIf { it.isNotBlank() }
             ?: runCatching { reverseCity(latitude, longitude) }.getOrNull().orEmpty()
@@ -127,12 +120,9 @@ internal object WeatherRepository {
     suspend fun loadWidgetWeather(
         latitude: Double,
         longitude: Double,
-        city: String?,
-        twcApiKey: String? = null
+        city: String?
     ): WidgetWeather = withContext(Dispatchers.IO) {
-        val primary = twcApiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
-            runCatching { fetchTheWeatherCompany(latitude, longitude, key) }.getOrNull()
-        } ?: fetchOpenMeteo(latitude, longitude)
+        val primary = fetchOpenMeteo(latitude, longitude)
         val resolvedCity = city?.takeIf { it.isNotBlank() }
             ?: runCatching { reverseCity(latitude, longitude) }.getOrNull()
             ?: "המיקום שלי"
@@ -147,13 +137,9 @@ internal object WeatherRepository {
 
     suspend fun fetchBestDays(
         latitude: Double,
-        longitude: Double,
-        twcApiKey: String? = null
+        longitude: Double
     ): List<DailyWeather> = withContext(Dispatchers.IO) {
-        val primary = twcApiKey?.trim()?.takeIf { it.isNotEmpty() }?.let { key ->
-            runCatching { fetchTheWeatherCompany(latitude, longitude, key) }.getOrNull()
-        } ?: fetchOpenMeteo(latitude, longitude)
-        primary.model.days
+        fetchOpenMeteo(latitude, longitude).model.days
     }
 
     suspend fun searchLocations(query: String): List<LocationSearchResult> = withContext(Dispatchers.IO) {
@@ -282,129 +268,11 @@ internal object WeatherRepository {
         )
     }
 
-    private fun fetchTheWeatherCompany(latitude: Double, longitude: Double, apiKey: String): ParsedModel {
-        val geocode = URLEncoder.encode("$latitude,$longitude", "UTF-8")
-        val encodedKey = URLEncoder.encode(apiKey, "UTF-8")
-        val common = "geocode=$geocode&units=m&language=he-IL&format=json&apiKey=$encodedKey"
-
-        // These are the official TWC Developer Package products: current, 7-day daily, 24-hour hourly.
-        val currentJson = getJson("$TWC_BASE/v3/wx/observations/current?$common")
-        val dailyJson = getJson("$TWC_BASE/v3/wx/forecast/daily/7day?$common")
-        val hourlyJson = getJson("$TWC_BASE/v3/wx/forecast/hourly/1day?$common")
-
-        val current = firstObject(currentJson)
-        val dayTimes = dailyJson.optJSONArray("validTimeLocal")
-            ?: throw IllegalStateException("The Weather Company daily response has no dates")
-        val maxValues = dailyJson.optJSONArray("calendarDayTemperatureMax")
-            ?: dailyJson.optJSONArray("temperatureMax")
-        val minValues = dailyJson.optJSONArray("calendarDayTemperatureMin")
-            ?: dailyJson.optJSONArray("temperatureMin")
-        val rainValues = dailyJson.optJSONArray("qpfRain") ?: dailyJson.optJSONArray("qpf")
-        val daypart = dailyJson.optJSONArray("daypart")?.optJSONObject(0)
-        val iconCodes = daypart?.optJSONArray("iconCode")
-        val rainChances = daypart?.optJSONArray("precipChance")
-        val windSpeeds = daypart?.optJSONArray("windSpeed")
-        val summaries = daypart?.optJSONArray("wxPhraseLong")
-
-        val days = (0 until dayTimes.length()).map { index ->
-            // TWC daypart entries alternate night/day, and the first pair may contain null.
-            val candidateIndices = listOf(2 * index + 2, 2 * index + 1, index)
-            val daypartIndex = candidateIndices.firstOrNull { candidate ->
-                iconCodes != null && candidate < iconCodes.length() && !iconCodes.isNull(candidate)
-            } ?: -1
-            val iconCode = if (daypartIndex >= 0) iconCodes?.optInt(daypartIndex, 32) ?: 32 else 32
-            val rainChance = if (daypartIndex >= 0) rainChances?.optInt(daypartIndex, 0) ?: 0 else 0
-            val wind = if (daypartIndex >= 0) windSpeeds?.optDouble(daypartIndex, 0.0) ?: 0.0 else 0.0
-            val code = twcIconToWmo(iconCode)
-            DailyWeather(
-                date = dayTimes.optString(index).substringBefore('T'),
-                code = code,
-                max = maxValues?.optDouble(index, 0.0) ?: 0.0,
-                min = minValues?.optDouble(index, 0.0) ?: 0.0,
-                rainMm = rainValues?.optDouble(index, 0.0) ?: 0.0,
-                rainChance = rainChance.coerceIn(0, 100),
-                windKmh = wind,
-                rainHours = 0.0
-            )
-        }
-
-        val hourTimes = hourlyJson.optJSONArray("validTimeLocal")
-            ?: throw IllegalStateException("The Weather Company hourly response has no times")
-        val hourTemperatures = hourlyJson.optJSONArray("temperature")
-        val hourCodes = hourlyJson.optJSONArray("iconCode")
-        val hourRain = hourlyJson.optJSONArray("qpf")
-        val hourProbability = hourlyJson.optJSONArray("precipChance")
-        val hourWind = hourlyJson.optJSONArray("windSpeed")
-        val hours = (0 until hourTimes.length()).map { index ->
-            HourlyWeather(
-                time = hourTimes.optString(index).replace(Regex("([+-]\\d{2}:?\\d{2})$"), ""),
-                temperature = hourTemperatures?.optDouble(index, 0.0) ?: 0.0,
-                code = twcIconToWmo(hourCodes?.optInt(index, 32) ?: 32),
-                precipitationMm = hourRain?.optDouble(index, 0.0) ?: 0.0,
-                rainChance = (hourProbability?.optInt(index, 0) ?: 0).coerceIn(0, 100),
-                windKmh = hourWind?.optDouble(index, 0.0) ?: 0.0
-            )
-        }
-
-        val currentTemperature = current.optDouble("temperature", days.firstOrNull()?.max ?: 0.0)
-        val currentIcon = current.optInt("iconCode", days.firstOrNull()?.code?.let(::wmoToTwcIcon) ?: 32)
-        return ParsedModel(
-            model = ModelForecast("the_weather_company", "The Weather Company", days),
-            currentTemperature = currentTemperature,
-            currentFeelsLike = current.optDouble("temperatureFeelsLike", currentTemperature),
-            humidity = current.optInt("relativeHumidity", 0),
-            currentWind = current.optDouble("windSpeed", 0.0),
-            currentCode = twcIconToWmo(currentIcon),
-            hours = hours
-        )
-    }
-
-    private fun firstObject(json: JSONObject): JSONObject {
-        return json.optJSONArray("rootArray")?.optJSONObject(0)
-            ?: json.optJSONArray("observations")?.optJSONObject(0)
-            ?: json.optJSONArray("data")?.optJSONObject(0)
-            ?: json
-    }
-
-    private fun twcIconToWmo(icon: Int): Int = when (icon) {
-        0, 1, 2, 3, 4, 37, 38, 39, 45, 47 -> 95
-        5, 6, 7, 8, 10, 18, 35 -> 65
-        9, 11, 12, 40 -> 63
-        13, 14, 15, 16, 41, 42, 43 -> 73
-        17 -> 75
-        19, 22, 23, 24, 25 -> 3
-        20, 21 -> 45
-        26, 27, 28, 29 -> 3
-        30, 34 -> 2
-        31, 33 -> 0
-        32, 36 -> 0
-        else -> 2
-    }
-
-    private fun wmoToTwcIcon(code: Int): Int = when (code) {
-        0 -> 32
-        1 -> 34
-        2 -> 30
-        3 -> 26
-        45, 48 -> 20
-        in 51..55 -> 11
-        in 56..67 -> 12
-        in 71..77 -> 16
-        in 80..82 -> 39
-        in 95..99 -> 4
-        else -> 30
-    }
-
-    private fun numberAt(array: JSONArray?, index: Int, fallback: Double = 0.0): Double {
-        if (array == null || index !in 0 until array.length() || array.isNull(index)) return fallback
-        return array.optDouble(index, fallback)
-    }
-
     private fun getJson(address: String): JSONObject {
         val connection = URL(address).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 25_000
-        connection.setRequestProperty("User-Agent", "WhetherApp/1.2 (Android weather client)")
+        connection.setRequestProperty("User-Agent", "WhetherApp/1.3 (Android weather client)")
         return try {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -412,11 +280,7 @@ internal object WeatherRepository {
             if (status !in 200..299) {
                 throw IllegalStateException("Weather service returned HTTP $status: ${body.take(180)}")
             }
-            when (val parsed = JSONTokener(body).nextValue()) {
-                is JSONObject -> parsed
-                is JSONArray -> JSONObject().put("rootArray", parsed)
-                else -> throw IllegalStateException("Unexpected weather API response")
-            }
+            JSONObject(body)
         } finally {
             connection.disconnect()
         }
