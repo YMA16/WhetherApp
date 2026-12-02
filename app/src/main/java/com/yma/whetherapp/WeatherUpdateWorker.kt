@@ -38,11 +38,11 @@ class WeatherUpdateWorker(appContext: Context, workerParams: WorkerParameters) :
 
             val posts = runCatching { WeatherRepository.fetchLiorPosts() }.getOrDefault(emptyList())
             checkForNewLiorPost(context, preferences, posts)
+            val days = WeatherRepository.fetchBestDays(latitude, longitude)
 
             val today = LocalDate.now().toString()
             val lastDaily = preferences.getString("last_daily_notification", null)
             if (LocalTime.now().hour >= 8 && lastDaily != today) {
-                val days = WeatherRepository.fetchBestDays(latitude, longitude)
                 if (days.isNotEmpty()) {
                     val summary = days.take(3).joinToString(" · ") { day ->
                         "${WeatherRepository.formatDate(day.date)} ${day.max.toInt()}°/${day.min.toInt()}°" +
@@ -54,7 +54,6 @@ class WeatherUpdateWorker(appContext: Context, workerParams: WorkerParameters) :
             }
 
             // Notify only when a new forecast run introduces or materially changes a high-impact risk.
-            val days = WeatherRepository.fetchBestDays(latitude, longitude)
             val risks = days.take(5).filter {
                 (it.rainChance >= 65 && it.rainMm >= 3.0) ||
                     it.code in 95..99 || it.windKmh >= 65.0
