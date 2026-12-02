@@ -336,7 +336,10 @@ private fun WhetherApp() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         notificationsEnabled = granted
-        preferences.edit().putBoolean("notifications_enabled", granted).apply()
+        preferences.edit()
+            .putBoolean("notifications_enabled", granted)
+            .putBoolean("notifications_permission_asked", true)
+            .apply()
         if (granted) scheduleUpdates()
     }
 
@@ -404,6 +407,17 @@ private fun WhetherApp() {
     LaunchedEffect(Unit) {
         val saved = activeLocation
         if (saved != null) loadWeather(saved) else requestCurrentLocation()
+    }
+
+    LaunchedEffect(weather?.city) {
+        if (weather != null && Build.VERSION.SDK_INT >= 33 &&
+            !preferences.getBoolean("notifications_permission_asked", false)
+        ) {
+            preferences.edit().putBoolean("notifications_permission_asked", true).apply()
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
     }
 
     val palette = paletteFor(themeId)
@@ -564,6 +578,25 @@ private fun WhetherApp() {
     }
 
     if (locationDialogOpen) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalWeatherPalette provides palette
+        ) {
+            MaterialTheme(
+                colorScheme = if (palette.isLight) {
+                    lightColorScheme(
+                        primary = palette.accent, secondary = palette.secondary,
+                        background = palette.background, surface = palette.panel,
+                        onPrimary = Color.White, onBackground = palette.text, onSurface = palette.text
+                    )
+                } else {
+                    darkColorScheme(
+                        primary = palette.accent, secondary = palette.secondary,
+                        background = palette.background, surface = palette.panel,
+                        onPrimary = Color.White, onBackground = palette.text, onSurface = palette.text
+                    )
+                }
+            ) {
         LocationPickerDialog(
             query = searchQuery,
             onQueryChange = {
@@ -596,6 +629,8 @@ private fun WhetherApp() {
             },
             onDismiss = { locationDialogOpen = false }
         )
+            }
+        }
     }
 }
 
