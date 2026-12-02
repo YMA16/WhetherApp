@@ -1113,26 +1113,38 @@ private fun ForecastScreen(
     onDayClick: (String) -> Unit
 ) {
     val c = LocalWeatherPalette.current
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("התחזית לשבוע", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("לחץ על יום כדי לראות מודלים, שעות ועדכוני ליאור", color = c.muted, fontSize = 11.sp)
-                }
-                Surface(color = c.panelSoft, shape = CircleShape, modifier = Modifier.size(42.dp).clickable(onClick = onRefresh)) {
-                    Box(contentAlignment = Alignment.Center) { Text("↻", color = c.secondary, fontSize = 24.sp) }
-                }
+    Column(
+        modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("התחזית לשבוע", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text("לחץ על יום כדי לראות שעות ועדכוני ליאור", color = c.muted, fontSize = 11.sp)
+            }
+            Surface(
+                color = c.panelSoft,
+                shape = CircleShape,
+                modifier = Modifier.size(42.dp).clickable(onClick = onRefresh)
+            ) {
+                Box(contentAlignment = Alignment.Center) { Text("↻", color = c.secondary, fontSize = 24.sp) }
             }
         }
-        if (loading && days.isEmpty()) item { CircularProgressIndicator(color = c.accent) }
-        if (days.isEmpty() && !loading) item { Text("יש לאפשר מיקום ולחבר את המכשיר לאינטרנט כדי לטעון תחזית.", color = c.muted) }
-        items(days, key = { it.date }) { day ->
+        if (loading && days.isEmpty()) CircularProgressIndicator(color = c.accent)
+        if (days.isEmpty() && !loading) {
+            Text("יש לאפשר מיקום ולחבר את המכשיר לאינטרנט כדי לטעון תחזית.", color = c.muted)
+        }
+        days.forEach { day ->
             ForecastDayCard(day, unit, onClick = { onDayClick(day.date) })
         }
-        item {
-            Text("תחזית לטווח רחוק פחות ודאית. כשמתקרב אירוע גשם, כדאי להשוות בין המודלים ולעקוב אחרי העדכונים.", color = c.muted, fontSize = 11.sp, modifier = Modifier.padding(8.dp))
-        }
+        Text(
+            "תחזית לטווח רחוק פחות ודאית. כשמתקרב אירוע גשם, כדאי להשוות בין המודלים ולעקוב אחרי העדכונים.",
+            color = c.muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(8.dp)
+        )
     }
 }
 
