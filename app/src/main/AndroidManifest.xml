@@ -21,6 +21,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".WeatherWidgetConfigureActivity"
+            android:exported="true"
+            android:label="עריכת ווידג׳ט"
+            android:theme="@style/AppTheme" />
         <receiver
             android:name=".WeatherWidgetProvider"
             android:exported="true">

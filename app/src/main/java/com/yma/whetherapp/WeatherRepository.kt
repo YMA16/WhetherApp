@@ -171,7 +171,12 @@ internal object WeatherRepository {
 
         document.select(".tgme_widget_message_wrap").mapNotNull { wrapper ->
             val message = wrapper.selectFirst(".tgme_widget_message_text") ?: return@mapNotNull null
-            val messageText = message.text().trim()
+            val messageText = message.wholeText()
+                .replace('\u00A0', ' ')
+                .replace(Regex("[ \\t]+"), " ")
+                .replace(Regex(" *\\n *"), "\n")
+                .replace(Regex("\\n{3,}"), "\n\n")
+                .trim()
             if (messageText.isBlank()) return@mapNotNull null
 
             val messageRoot = wrapper.selectFirst(".tgme_widget_message")
