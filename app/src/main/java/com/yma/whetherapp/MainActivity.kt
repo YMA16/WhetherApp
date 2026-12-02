@@ -78,6 +78,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -123,6 +125,11 @@ private val NightPalette = WeatherPalette(
     Color(0xFF9B83FF), Color(0xFF8BC8FF), Color(0xFFAEB5D0), Color.White,
     Color(0xFF383078), Color(0xFF29264F), Color(0xFF17213B)
 )
+private val BlackPalette = WeatherPalette(
+    Color(0xFF000000), Color(0xFF090909), Color(0xFF171717),
+    Color(0xFFB69BFF), Color(0xFF8FD7FF), Color(0xFF989898), Color.White,
+    Color(0xFF111111), Color(0xFF070707), Color(0xFF000000)
+)
 private val OceanPalette = WeatherPalette(
     Color(0xFF071520), Color(0xFF10283A), Color(0xFF17384C),
     Color(0xFF3BAFD0), Color(0xFF80DBFF), Color(0xFFA6C2CE), Color.White,
@@ -132,6 +139,21 @@ private val SunsetPalette = WeatherPalette(
     Color(0xFF1B101D), Color(0xFF302033), Color(0xFF46304B),
     Color(0xFFFF9A91), Color(0xFFFFC49B), Color(0xFFD8B9C9), Color.White,
     Color(0xFF683A68), Color(0xFF47304F), Color(0xFF251B32)
+)
+private val ForestPalette = WeatherPalette(
+    Color(0xFF081711), Color(0xFF12271D), Color(0xFF1C382A),
+    Color(0xFF76C995), Color(0xFFA6E8C3), Color(0xFFA8C5B2), Color.White,
+    Color(0xFF1E563A), Color(0xFF16402C), Color(0xFF0A2418)
+)
+private val LavenderPalette = WeatherPalette(
+    Color(0xFF171329), Color(0xFF26203E), Color(0xFF342B50),
+    Color(0xFFC4A5FF), Color(0xFFA5B8FF), Color(0xFFC3BADA), Color.White,
+    Color(0xFF55427F), Color(0xFF382D5B), Color(0xFF201B3B)
+)
+private val GraphitePalette = WeatherPalette(
+    Color(0xFF151719), Color(0xFF222629), Color(0xFF30363A),
+    Color(0xFFFFC46B), Color(0xFF91D6CF), Color(0xFFADB7BC), Color.White,
+    Color(0xFF4A514E), Color(0xFF303A3B), Color(0xFF1B2529)
 )
 private val LightPalette = WeatherPalette(
     Color(0xFFF2F4FB), Color.White, Color(0xFFE5EAF7),
@@ -149,8 +171,12 @@ private data class SavedLocation(
 }
 
 private fun paletteFor(id: String): WeatherPalette = when (id) {
+    "black" -> BlackPalette
     "ocean" -> OceanPalette
     "sunset" -> SunsetPalette
+    "forest" -> ForestPalette
+    "lavender" -> LavenderPalette
+    "graphite" -> GraphitePalette
     "light" -> LightPalette
     else -> NightPalette
 }
@@ -190,25 +216,31 @@ private fun formatTemperature(value: Double, unit: String): String {
 }
 
 private fun liorPostsForDay(posts: List<LiorPost>, dateString: String): List<LiorPost> {
-    val date = runCatching { LocalDate.parse(dateString) }.getOrNull() ?: return emptyList()
-    val dayNames = when (date.dayOfWeek) {
-        DayOfWeek.SUNDAY -> listOf("יום ראשון", "ביום ראשון", "ראשון")
-        DayOfWeek.MONDAY -> listOf("יום שני", "ביום שני", "שני")
-        DayOfWeek.TUESDAY -> listOf("יום שלישי", "ביום שלישי", "שלישי")
-        DayOfWeek.WEDNESDAY -> listOf("יום רביעי", "ביום רביעי", "רביעי")
-        DayOfWeek.THURSDAY -> listOf("יום חמישי", "ביום חמישי", "חמישי")
-        DayOfWeek.FRIDAY -> listOf("יום שישי", "ביום שישי", "שישי")
-        DayOfWeek.SATURDAY -> listOf("יום שבת", "בשבת", "שבת")
-    }
-    val numericDates = listOf(
-        date.format(DateTimeFormatter.ofPattern("d/M")),
-        date.format(DateTimeFormatter.ofPattern("dd/MM")),
-        date.format(DateTimeFormatter.ofPattern("d.M"))
+    val selectedDate = runCatching { LocalDate.parse(dateString) }.getOrNull() ?: return emptyList()
+    val dateTokens = listOf(
+        selectedDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")),
+        selectedDate.format(DateTimeFormatter.ofPattern("d/M/yyyy")),
+        selectedDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")),
+        selectedDate.format(DateTimeFormatter.ofPattern("d.M.yyyy")),
+        selectedDate.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+        selectedDate.format(DateTimeFormatter.ofPattern("d/M")),
+        selectedDate.format(DateTimeFormatter.ofPattern("dd/MM")),
+        selectedDate.format(DateTimeFormatter.ofPattern("d.M")),
+        selectedDate.format(DateTimeFormatter.ofPattern("dd.MM"))
     )
     return posts.filter { post ->
         val text = post.text
-        dayNames.any { text.contains(it) } || numericDates.any { text.contains(it) }
-    }
+        val explicitDateMatch = dateTokens.any { token ->
+            Regex("(?<![0-9])${Regex.escape(token)}(?![0-9])").containsMatchIn(text)
+        }
+        val publishedDate = runCatching { LocalDate.parse(post.date.take(10)) }.getOrNull()
+        val relativeDateMatch = publishedDate != null && (
+            (text.contains("היום") && publishedDate == selectedDate) ||
+                (text.contains("מחר") && publishedDate.plusDays(1) == selectedDate) ||
+                (text.contains("הלילה") && publishedDate == selectedDate)
+            )
+        explicitDateMatch || relativeDateMatch
+    }.sortedByDescending { it.date }
 }
 
 class MainActivity : ComponentActivity() {
@@ -233,6 +265,7 @@ private fun WhetherApp() {
     var themeId by remember { mutableStateOf(preferences.getString("theme_id", "night") ?: "night") }
     var temperatureUnit by remember { mutableStateOf(preferences.getString("temperature_unit", "C") ?: "C") }
     var updateHours by remember { mutableStateOf(preferences.getInt("update_hours", 1).coerceIn(1, 6)) }
+    var twcApiKey by remember { mutableStateOf(preferences.getString("twc_api_key", "") ?: "") }
     var weather by remember { mutableStateOf<WeatherBundle?>(null) }
     var loading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -279,7 +312,8 @@ private fun WhetherApp() {
                 WeatherRepository.load(
                     location.latitude,
                     location.longitude,
-                    location.name.takeUnless { it == "המיקום הנוכחי" || it == "מיקום נוכחי" }
+                    location.name.takeUnless { it == "המיקום הנוכחי" || it == "מיקום נוכחי" },
+                    twcApiKey
                 )
             }.onSuccess { loaded ->
                 weather = loaded
@@ -564,6 +598,13 @@ private fun WhetherApp() {
                                 },
                                 activeLocation = activeLocation,
                                 savedLocations = locations,
+                                twcApiKey = twcApiKey,
+                                onTwcApiKeySave = { newKey ->
+                                    twcApiKey = newKey
+                                    preferences.edit().putString("twc_api_key", newKey).apply()
+                                    val target = activeLocation
+                                    if (target != null) loadWeather(target)
+                                },
                                 onOpenLocations = { locationDialogOpen = true },
                                 onRefresh = {
                                     val target = activeLocation
@@ -739,15 +780,18 @@ private fun WeatherHero(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("📍", fontSize = 15.sp)
                     Spacer(Modifier.width(5.dp))
-                    Text(
-                        weather.city,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
-                        modifier = Modifier.weight(1f).clickable(onClick = onOpenLocations),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            weather.city,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 16.sp,
+                            modifier = Modifier.clickable(onClick = onOpenLocations),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(weather.sourceName, color = Color(0xFFCCDAF0), fontSize = 10.sp)
+                    }
                     Surface(
                         color = Color(0x337FC6FF),
                         shape = RoundedCornerShape(50),
@@ -793,7 +837,7 @@ private fun WeatherScene(code: Int, modifier: Modifier = Modifier) {
     val rainPhase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(850, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Restart),
         label = "rainPhase"
     )
     val flash by transition.animateFloat(
@@ -801,13 +845,13 @@ private fun WeatherScene(code: Int, modifier: Modifier = Modifier) {
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
             keyframes {
-                durationMillis = 2600
+                durationMillis = 3200
                 0f at 0
-                0f at 950
-                1f at 1050
-                0.15f at 1200
-                0f at 1420
-                0f at 2600
+                0f at 1150
+                1f at 1260
+                0.18f at 1370
+                0f at 1540
+                0f at 3200
             },
             RepeatMode.Restart
         ),
@@ -817,78 +861,97 @@ private fun WeatherScene(code: Int, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val thunder = code in 95..99
-        val rain = code in 51..67 || code in 80..82 || thunder
+        val storm = code in 95..99
+        val wet = code in 51..67 || code in 80..82 || storm
         val snow = code in 71..77 || code in 85..86
-        val cloudy = code != 0 && code != 1
+        val sun = code in 0..2
 
-        if (code == 0 || code == 1 || code == 2) {
-            val sunCenter = androidx.compose.ui.geometry.Offset(w * 0.66f, h * 0.35f)
-            val radius = w * 0.18f
+        if (sun) {
+            val center = androidx.compose.ui.geometry.Offset(w * 0.69f, h * 0.31f)
+            val radius = w * 0.17f
             for (angle in 0 until 360 step 45) {
                 val radians = Math.toRadians(angle.toDouble())
-                val x1 = sunCenter.x + kotlin.math.cos(radians).toFloat() * radius * 1.25f
-                val y1 = sunCenter.y + kotlin.math.sin(radians).toFloat() * radius * 1.25f
-                val x2 = sunCenter.x + kotlin.math.cos(radians).toFloat() * radius * 1.65f
-                val y2 = sunCenter.y + kotlin.math.sin(radians).toFloat() * radius * 1.65f
-                drawLine(Color(0xFFFFD76B), androidx.compose.ui.geometry.Offset(x1, y1), androidx.compose.ui.geometry.Offset(x2, y2), strokeWidth = 4f)
+                val inner = radius * 1.2f
+                val outer = radius * 1.55f
+                drawLine(
+                    Color(0xFFFFD978),
+                    androidx.compose.ui.geometry.Offset(center.x + kotlin.math.cos(radians).toFloat() * inner, center.y + kotlin.math.sin(radians).toFloat() * inner),
+                    androidx.compose.ui.geometry.Offset(center.x + kotlin.math.cos(radians).toFloat() * outer, center.y + kotlin.math.sin(radians).toFloat() * outer),
+                    strokeWidth = (w * 0.035f).coerceAtLeast(2f)
+                )
             }
-            drawCircle(Color(0xFFFFD76B), radius, sunCenter)
+            drawCircle(Color(0xFFFFD76C), radius, center)
         }
 
-        if (cloudy || rain || snow || thunder) {
-            val cloud = if (c.isLight) Color(0xFFE8ECF6) else Color(0xFFE9EDF7)
-            val cloudShadow = if (c.isLight) Color(0xFFD1D8E8) else Color(0xFFD1D9E8)
-            drawCircle(cloudShadow, w * 0.21f, androidx.compose.ui.geometry.Offset(w * 0.36f, h * 0.48f))
-            drawCircle(cloud, w * 0.22f, androidx.compose.ui.geometry.Offset(w * 0.55f, h * 0.39f))
-            drawCircle(cloud, w * 0.18f, androidx.compose.ui.geometry.Offset(w * 0.73f, h * 0.49f))
+        if (code != 0 || wet || snow) {
+            val shadow = if (c.isLight) Color(0xFFB9C2D2) else Color(0xFF9EAAC1)
+            val cloudTop = Color(0xFFF5F7FC)
+            val cloudSide = Color(0xFFDCE3EF)
+            val baseY = h * 0.46f
+            drawCircle(shadow.copy(alpha = 0.42f), w * 0.23f, androidx.compose.ui.geometry.Offset(w * 0.42f, baseY + h * 0.07f))
+            drawCircle(cloudSide, w * 0.24f, androidx.compose.ui.geometry.Offset(w * 0.41f, baseY + h * 0.02f))
+            drawCircle(cloudTop, w * 0.21f, androidx.compose.ui.geometry.Offset(w * 0.57f, baseY - h * 0.08f))
+            drawCircle(cloudTop, w * 0.16f, androidx.compose.ui.geometry.Offset(w * 0.75f, baseY + h * 0.02f))
             drawRoundRect(
-                cloud,
-                topLeft = androidx.compose.ui.geometry.Offset(w * 0.24f, h * 0.48f),
-                size = androidx.compose.ui.geometry.Size(w * 0.62f, h * 0.25f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.13f)
+                cloudSide,
+                topLeft = androidx.compose.ui.geometry.Offset(w * 0.23f, baseY + h * 0.015f),
+                size = androidx.compose.ui.geometry.Size(w * 0.62f, h * 0.24f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.12f)
+            )
+            drawRoundRect(
+                cloudTop,
+                topLeft = androidx.compose.ui.geometry.Offset(w * 0.25f, baseY - h * 0.025f),
+                size = androidx.compose.ui.geometry.Size(w * 0.57f, h * 0.22f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.11f)
             )
         }
 
-        if (rain) {
-            val drops = 6
-            for (i in 0 until drops) {
-                val x = w * (0.29f + i * 0.09f)
-                val y = h * (0.72f + ((i % 3) * 0.04f) + rainPhase * 0.17f)
-                val startY = if (y > h * 0.93f) y - h * 0.23f else y
+        if (wet) {
+            for (i in 0 until 7) {
+                val x = w * (0.28f + (i % 7) * 0.075f)
+                val offset = (rainPhase * 0.28f + (i % 4) * 0.18f) % 0.52f
+                val y = h * (0.71f + offset)
+                val bottom = h * 0.96f
+                val startY = if (y > bottom) h * 0.71f + (y - bottom) else y
                 drawLine(
-                    Color(0xFF75D3FF).copy(alpha = 0.92f),
+                    Color(0xFF62BDF2).copy(alpha = 0.88f),
                     androidx.compose.ui.geometry.Offset(x, startY),
-                    androidx.compose.ui.geometry.Offset(x - w * 0.035f, startY + h * 0.12f),
-                    strokeWidth = w * 0.035f
+                    androidx.compose.ui.geometry.Offset(x - w * 0.025f, startY + h * 0.10f),
+                    strokeWidth = (w * 0.027f).coerceAtLeast(2f)
                 )
             }
         }
 
         if (snow) {
-            for (i in 0 until 8) {
-                val x = w * (0.25f + (i % 4) * 0.16f)
-                val y = h * (0.72f + ((i * 13 % 21) / 100f) + rainPhase * 0.15f)
-                drawCircle(Color.White, w * 0.025f, androidx.compose.ui.geometry.Offset(x, if (y > h) y - h * 0.15f else y))
+            for (i in 0 until 9) {
+                val x = w * (0.26f + (i % 5) * 0.12f)
+                val offset = (rainPhase * 0.24f + (i % 3) * 0.14f) % 0.32f
+                val y = h * (0.70f + offset)
+                drawCircle(
+                    Color.White,
+                    (w * 0.023f).coerceAtLeast(1.8f),
+                    androidx.compose.ui.geometry.Offset(x, y)
+                )
             }
         }
 
-        if (thunder) {
+        if (storm) {
             val bolt = Path().apply {
-                moveTo(w * 0.58f, h * 0.57f)
-                lineTo(w * 0.43f, h * 0.79f)
-                lineTo(w * 0.54f, h * 0.79f)
-                lineTo(w * 0.47f, h * 0.99f)
-                lineTo(w * 0.72f, h * 0.69f)
-                lineTo(w * 0.60f, h * 0.70f)
+                moveTo(w * 0.60f, h * 0.57f)
+                lineTo(w * 0.48f, h * 0.77f)
+                lineTo(w * 0.57f, h * 0.77f)
+                lineTo(w * 0.50f, h * 0.97f)
+                lineTo(w * 0.70f, h * 0.69f)
+                lineTo(w * 0.61f, h * 0.70f)
                 close()
             }
-            drawPath(
-                bolt,
-                Color(0xFFFFD653).copy(alpha = 0.55f + flash * 0.45f)
-            )
+            drawPath(bolt, Color(0xFFFFD24A).copy(alpha = 0.76f + flash * 0.24f))
             if (flash > 0.1f) {
-                drawCircle(Color.White.copy(alpha = flash * 0.12f), w * 0.46f, androidx.compose.ui.geometry.Offset(w * 0.54f, h * 0.56f))
+                drawCircle(
+                    Color.White.copy(alpha = flash * 0.18f),
+                    w * 0.42f,
+                    androidx.compose.ui.geometry.Offset(w * 0.56f, h * 0.60f)
+                )
             }
         }
     }
@@ -966,7 +1029,7 @@ private fun ForecastStrip(days: List<DailyWeather>, unit: String, onDayClick: (S
                     verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Text(WeatherRepository.formatDate(day.date).take(7), color = c.muted, fontSize = 10.sp, maxLines = 1)
-                    WeatherScene(day.code, Modifier.size(40.dp))
+                    Text(weatherEmoji(day.code), fontSize = 25.sp)
                     Text(formatTemperature(day.max, unit), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(formatTemperature(day.min, unit), color = c.muted, fontSize = 12.sp)
                     if (day.rainChance > 0) Text("💧${day.rainChance}%", color = c.secondary, fontSize = 10.sp)
@@ -979,42 +1042,42 @@ private fun ForecastStrip(days: List<DailyWeather>, unit: String, onDayClick: (S
 @Composable
 private fun ModelComparison(models: List<ModelForecast>, day: DailyWeather?, unit: String) {
     val c = LocalWeatherPalette.current
+    val primary = models.firstOrNull()
+    val forecast = primary?.let { model ->
+        day?.let { selected -> model.days.firstOrNull { it.date == selected.date } }
+            ?: model.days.firstOrNull()
+    }
     Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = c.panel)) {
-        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("השוואת מודלים", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text("מודלים גלובליים עצמאיים · זמינות לפי אזור", color = c.muted, fontSize = 11.sp)
-            }
-            if (models.isEmpty()) {
-                Text("השוואת המודלים אינה זמינה כרגע. תחזית Best Match עדיין מוצגת.", color = c.muted, fontSize = 12.sp)
+        Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("מקור התחזית הפעיל", color = c.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("מקור מרכזי אחד, בלי לערבב עשרות מודלים", color = c.muted, fontSize = 11.sp)
+            if (primary == null || forecast == null) {
+                Text("נתוני מקור התחזית לא זמינים כרגע.", color = c.muted, fontSize = 12.sp)
             } else {
-                models.forEach { model ->
-                    val forecast = day?.let { selected -> model.days.firstOrNull { it.date == selected.date } }
-                        ?: model.days.firstOrNull()
-                    if (forecast != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(model.title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                Text(
-                                    "גשם ${forecast.rainMm.roundToInt()} מ״מ · סיכוי ${forecast.rainChance}%",
-                                    color = c.muted,
-                                    fontSize = 10.sp
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(formatTemperature(forecast.max, unit), color = c.secondary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                Text(formatTemperature(forecast.min, unit), color = c.muted, fontSize = 10.sp)
-                            }
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(primary.title, color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(
+                            "גשם ${forecast.rainMm.roundToInt()} מ״מ · סיכוי ${forecast.rainChance}%",
+                            color = c.muted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(formatTemperature(forecast.max, unit), color = c.secondary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(formatTemperature(forecast.min, unit), color = c.muted, fontSize = 11.sp)
                     }
                 }
+                Text(
+                    if (primary.id == "the_weather_company")
+                        "הנתונים מגיעים מ־The Weather Company דרך ה־API הרשמי."
+                    else
+                        "כרגע פועל מקור הגיבוי Open-Meteo Best Match. כדי להפעיל את The Weather Company, יש להזין מפתח API בהגדרות.",
+                    color = c.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
             }
-            Text(
-                "אין מודל שמזהה כל ממטר מקומי. הסתברות המשקעים מבוססת על תחזיות אנסמבל; השווה בין המודלים ולא רק בין הטמפרטורות.",
-                color = c.muted,
-                fontSize = 10.sp,
-                lineHeight = 15.sp
-            )
         }
     }
 }
@@ -1022,23 +1085,22 @@ private fun ModelComparison(models: List<ModelForecast>, day: DailyWeather?, uni
 @Composable
 private fun LiorPreview(post: LiorPost?) {
     val c = LocalWeatherPalette.current
-    val context = LocalContext.current
     Card(
-        Modifier.fillMaxWidth().clickable { openExternal(context, post?.url ?: "https://t.me/liorsudry") },
+        Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = c.panelSoft)
     ) {
         Column(Modifier.fillMaxWidth().padding(17.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("התחזית של ליאור סודרי", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("העדכון האחרון של ליאור סודרי", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text("📡", fontSize = 22.sp)
             }
-            Text("עדכונים מהערוץ הציבורי @liorsudry", color = c.secondary, fontSize = 11.sp)
+            Text("ההודעה החדשה ביותר מופיעה ראשונה", color = c.secondary, fontSize = 11.sp)
             if (post != null) {
                 Text(post.text, color = c.text, fontSize = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 18.sp)
-                Text("פתיחת העדכון בטלגרם ←", color = c.secondary, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                Text(post.date.replace("T", " ").take(16), color = c.muted, fontSize = 10.sp)
             } else {
-                Text("אין כרגע פוסט זמין. אפשר לפתוח את הערוץ ישירות.", color = c.muted, fontSize = 12.sp)
+                Text("אין כרגע עדכון זמין.", color = c.muted, fontSize = 12.sp)
             }
         }
     }
@@ -1096,7 +1158,7 @@ private fun ForecastDayCard(day: DailyWeather, unit: String, onClick: () -> Unit
                 )
                 Text("רוח עד ${day.windKmh.roundToInt()} קמ״ש", color = c.muted, fontSize = 10.sp)
             }
-            WeatherScene(day.code, Modifier.size(49.dp))
+            Text(weatherEmoji(day.code), fontSize = 34.sp)
             Spacer(Modifier.width(10.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text(formatTemperature(day.max, unit), color = c.text, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -1119,7 +1181,6 @@ private fun DayDetailScreen(
 ) {
     val c = LocalWeatherPalette.current
     val matchingPosts = liorPostsForDay(liorPosts, day.date)
-    val latestPost = liorPosts.firstOrNull()
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 22.dp),
@@ -1146,13 +1207,13 @@ private fun DayDetailScreen(
                         Text("משקעים ${day.rainMm.roundToInt()} מ״מ · סיכוי ${day.rainChance}%", color = c.secondary, fontSize = 12.sp)
                         Text("רוח ${day.windKmh.roundToInt()} קמ״ש · ${day.rainHours.roundToInt()} שעות משקעים", color = c.muted, fontSize = 11.sp)
                     }
-                    WeatherScene(day.code, Modifier.size(90.dp))
+                    Text(weatherEmoji(day.code), fontSize = 48.sp)
                 }
             }
         }
-        item { SectionHeading("תחזית שעתית", "לפי Best Match לאותו יום") }
+        item { SectionHeading("תחזית שעתית", "לפי מקור התחזית הפעיל") }
         item { HourlyStrip(hours, unit) }
-        item { SectionHeading("מה אומרים המודלים?", "השוואה לתאריך ${day.date}") }
+        item { SectionHeading("מקור התחזית", "התחזית ל־${day.date}") }
         item { ModelComparison(models, day, unit) }
         item { SectionHeading("ליאור סודרי", "פוסטים שמזכירים במפורש את היום הזה") }
         if (matchingPosts.isNotEmpty()) {
@@ -1163,25 +1224,15 @@ private fun DayDetailScreen(
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("לא נמצא פוסט שמציין במפורש את היום הזה.", color = c.text, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                         Text(
-                            "כדי לא לייחס לליאור תחזית שלא נכתבה לתאריך הזה, מוצג כאן רק העדכון האחרון מהערוץ — לא תחזית מאומתת ליום שבחרת.",
+                            "כדי לא לייחס לליאור תחזית שלא נכתבה לתאריך הזה, מוצגים כאן רק פוסטים עם תאריך זהה במפורש.",
                             color = c.muted,
                             fontSize = 11.sp,
                             lineHeight = 16.sp
                         )
-                        if (latestPost != null) Text(latestPost.text, color = c.text, fontSize = 12.sp, lineHeight = 18.sp)
-                        else Text("לא נטענו כרגע פוסטים מהערוץ.", color = c.muted, fontSize = 11.sp)
+                        Text("לא נמצאה הודעה של ליאור שמזכירה את התאריך הזה.", color = c.muted, fontSize = 11.sp)
                     }
                 }
             }
-        }
-        item {
-            val context = LocalContext.current
-            Text(
-                "פתיחת ערוץ ליאור סודרי בטלגרם ↗",
-                color = c.secondary,
-                fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth().clickable { openExternal(context, "https://t.me/liorsudry") }.padding(9.dp)
-            )
         }
     }
 }
@@ -1189,26 +1240,18 @@ private fun DayDetailScreen(
 @Composable
 private fun LiorScreen(modifier: Modifier, posts: List<LiorPost>, loading: Boolean) {
     val c = LocalWeatherPalette.current
-    val context = LocalContext.current
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
         item {
-            Text("ליאור סודרי", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("עדכונים מהערוץ הציבורי שלו בטלגרם", color = c.muted, fontSize = 12.sp)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = c.panelSoft,
-                modifier = Modifier.fillMaxWidth().clickable { openExternal(context, "https://t.me/liorsudry") }
-            ) {
-                Text("פתיחת ערוץ הטלגרם  ↗", color = c.secondary, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
-            }
+            Text("העדכונים של ליאור סודרי", color = c.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("ההודעות החדשות ביותר מופיעות למעלה", color = c.muted, fontSize = 12.sp)
         }
         if (loading && posts.isEmpty()) item { CircularProgressIndicator(color = c.accent) }
         if (posts.isEmpty() && !loading) item {
-            Text("אין כרגע עדכונים זמינים. בדוק חיבור לאינטרנט או פתח את הערוץ בטלגרם.", color = c.muted)
+            Text("אין כרגע עדכונים זמינים.", color = c.muted)
         }
         items(posts, key = { it.id }) { post -> LiorPostCard(post) }
         item {
-            Text("הפוסטים נטענים מעמוד התצוגה הציבורי של Telegram. התוכן והתחזית שייכים למחבר הערוץ.", color = c.muted, fontSize = 10.sp, modifier = Modifier.padding(7.dp))
+            Text("הטקסטים מתעדכנים מתוך הפוסטים הציבוריים. אין מעבר לטלגרם מתוך האפליקציה.", color = c.muted, fontSize = 10.sp, modifier = Modifier.padding(7.dp))
         }
     }
 }
@@ -1216,9 +1259,7 @@ private fun LiorScreen(modifier: Modifier, posts: List<LiorPost>, loading: Boole
 @Composable
 private fun LiorPostCard(post: LiorPost) {
     val c = LocalWeatherPalette.current
-    val context = LocalContext.current
     Card(
-        Modifier.fillMaxWidth().clickable { openExternal(context, post.url) },
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = c.panel)
     ) {
@@ -1229,7 +1270,6 @@ private fun LiorPostCard(post: LiorPost) {
                 Text(post.date.replace("T", " ").take(16), color = c.muted, fontSize = 10.sp)
             }
             Text(post.text, color = c.text, fontSize = 12.sp, lineHeight = 19.sp)
-            Text("לפתיחת הפוסט בטלגרם ←", color = c.secondary, fontSize = 10.sp)
         }
     }
 }
@@ -1247,10 +1287,13 @@ private fun SettingsScreen(
     onUpdateHoursChanged: (Int) -> Unit,
     activeLocation: SavedLocation?,
     savedLocations: List<SavedLocation>,
+    twcApiKey: String,
+    onTwcApiKeySave: (String) -> Unit,
     onOpenLocations: () -> Unit,
     onRefresh: () -> Unit
 ) {
     val c = LocalWeatherPalette.current
+    var apiKeyDraft by remember(twcApiKey) { mutableStateOf(twcApiKey) }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(18.dp),
@@ -1261,11 +1304,45 @@ private fun SettingsScreen(
             Text("התאם את Whether לאיך שנוח לך", color = c.muted, fontSize = 12.sp)
         }
         item {
+            SettingsCard(title = "מקור התחזית הראשי", subtitle = "The Weather Company · חיבור רשמי") {
+                Text(
+                    "כדי להשתמש בנתוני The Weather Company יש להזין כאן API key שקיבלת מהם. לאחר שמירה, האפליקציה תשתמש בנתוני המצב הנוכחי, בתחזית היומית ובתחזית השעתית שלהם. אם אין מפתח פעיל או שההרשאה לא כוללת את המוצר, האפליקציה תחזור אוטומטית ל־Open-Meteo Best Match.",
+                    color = c.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 17.sp
+                )
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("The Weather Company API key") },
+                    placeholder = { Text("הדבק כאן את המפתח האישי") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                Button(
+                    onClick = { onTwcApiKeySave(apiKeyDraft.trim()) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("שמור מפתח ועדכן תחזית") }
+                Text(
+                    "המפתח נשמר באחסון הפרטי של האפליקציה במכשיר ולא נשלח למאגר GitHub. בלי מפתח תקף, המקור הפעיל יהיה Open-Meteo.",
+                    color = c.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+        item {
             SettingsCard(title = "ערכות נושא", subtitle = "בחר את המראה של האפליקציה") {
                 val choices = listOf(
+                    "black" to "שחור AMOLED",
                     "night" to "לילה סגול",
                     "ocean" to "כחול עמוק",
                     "sunset" to "שקיעה",
+                    "forest" to "יער",
+                    "lavender" to "לבנדר",
+                    "graphite" to "גרפיט",
                     "light" to "בהיר"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1280,7 +1357,11 @@ private fun SettingsScreen(
                                 ) {
                                     Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
-                                            when (id) { "night" -> "🌌"; "ocean" -> "🌊"; "sunset" -> "🌇"; else -> "☀️" },
+                                            when (id) {
+                                                "black" -> "⚫"; "night" -> "🌌"; "ocean" -> "🌊";
+                                                "sunset" -> "🌇"; "forest" -> "🌲"; "lavender" -> "💜";
+                                                "graphite" -> "🪨"; else -> "☀️"
+                                            },
                                             fontSize = 22.sp
                                         )
                                         Text(label, color = c.text, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
@@ -1369,7 +1450,7 @@ private fun SettingsScreen(
         }
         item {
             Text(
-                "Whether · גרסה 1.1 · הנתונים המספריים מבוססים על Open‑Meteo. פוסטים של ליאור סודרי מוצגים בנפרד מהמודלים.",
+                "Whether · מקור התחזית: ${if (twcApiKey.isNotBlank()) "The Weather Company (אם המפתח וההרשאה תקפים)" else "Open-Meteo Best Match"} · עדכוני ליאור מוצגים כאן בלבד.",
                 color = c.muted,
                 textAlign = TextAlign.Center,
                 fontSize = 10.sp,
@@ -1491,8 +1572,3 @@ private fun LocationPickerDialog(
     )
 }
 
-private fun openExternal(context: Context, address: String) {
-    runCatching {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
-    }
-}
