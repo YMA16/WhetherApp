@@ -149,6 +149,11 @@ internal object WeatherRepository {
             )
         }
 
+    suspend fun fetchBestDays(latitude: Double, longitude: Double): List<DailyWeather> =
+        withContext(Dispatchers.IO) {
+            fetchModel(latitude, longitude, null, "Best Match").model.days
+        }
+
     suspend fun searchLocations(query: String): List<LocationSearchResult> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
         if (trimmed.length < 2) return@withContext emptyList()
