@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import org.jsoup.Jsoup
 import java.net.HttpURLConnection
 import java.net.URL
@@ -359,7 +360,8 @@ internal object WeatherRepository {
     }
 
     private fun firstObject(json: JSONObject): JSONObject {
-        return json.optJSONArray("observations")?.optJSONObject(0)
+        return json.optJSONArray("rootArray")?.optJSONObject(0)
+            ?: json.optJSONArray("observations")?.optJSONObject(0)
             ?: json.optJSONArray("data")?.optJSONObject(0)
             ?: json
     }
@@ -410,7 +412,11 @@ internal object WeatherRepository {
             if (status !in 200..299) {
                 throw IllegalStateException("Weather service returned HTTP $status: ${body.take(180)}")
             }
-            JSONObject(body)
+            when (val parsed = JSONTokener(body).nextValue()) {
+                is JSONObject -> parsed
+                is JSONArray -> JSONObject().put("rootArray", parsed)
+                else -> throw IllegalStateException("Unexpected weather API response")
+            }
         } finally {
             connection.disconnect()
         }
